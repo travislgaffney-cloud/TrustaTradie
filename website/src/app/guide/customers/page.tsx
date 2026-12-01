@@ -26,22 +26,22 @@ const STEPS = [
   {
     icon: "⭐",
     title: "Compare & accept a quote",
-    body: "Check each tradie's rating, reviews, and verification badges before you decide. When you accept a quote, your payment is held securely in escrow via TradeSafe — it isn't paid out to the tradie yet.",
+    body: "Check each tradie's rating, reviews, and verification badges before you decide. When you accept a quote, your payment is held securely in escrow via TradeSafe and released to the tradie in 4 stages as the job progresses — starting with 25% the moment payment is confirmed.",
   },
   {
     icon: "💬",
     title: "Track the job",
-    body: "Message your tradie directly in the app, and see the date they've booked to start the work.",
+    body: "Message your tradie directly in the app, and see the date they've booked to start the work. As the job hits its halfway point and again when it's nearing completion, your tradie will ask you to confirm progress — each confirmation releases another 25%. If you have concerns at the nearing-completion stage, you can raise them instead of releasing.",
   },
   {
     icon: "✅",
     title: "Confirm completion",
-    body: "Once the tradie marks the job as complete, review the work. You have 72 hours to confirm it's done or raise a dispute — your payment stays safely in escrow the whole time.",
+    body: "Once the tradie marks the job as complete, review the work. You have 72 hours to confirm it's done or raise a dispute — the remaining payment stays safely in escrow the whole time.",
   },
   {
     icon: "💰",
     title: "Pay & rate",
-    body: "Release payment once you're happy, and it's paid straight to the tradie. Then rate and review your experience to help other customers choose with confidence.",
+    body: "Release the final 25% once you're happy, and it's paid straight to the tradie. Then rate and review your experience to help other customers choose with confidence.",
   },
 ];
 

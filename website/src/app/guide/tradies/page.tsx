@@ -36,12 +36,12 @@ const STEPS = [
   {
     icon: "🏦",
     title: "Add your banking details",
-    body: "This is where your payouts land once a customer confirms a job is complete.",
+    body: "This is where your payouts land as each stage of a job is released.",
   },
   {
     icon: "💰",
     title: "How you get paid",
-    body: "There's no deposit — the full quoted amount is held securely in escrow from the moment a customer accepts your quote. Once you mark the job complete and the customer confirms, you're paid out your portion (the quoted amount minus TrustaTradie's commission) in one payment.",
+    body: "There's no deposit — the full quoted amount is held securely in escrow from the moment a customer accepts your quote. You're paid out your portion (minus TrustaTradie's commission) in 4 stages of 25% as the job progresses: once the customer pays, at the halfway mark (which you mark on the job, and the customer agrees to), when you mark the job nearing completion (the customer confirms or raises a concern), and once the job is finished and the customer confirms.",
   },
   {
     icon: "✓",

@@ -17,7 +17,7 @@ const CUSTOMER_STEPS = [
   {
     icon: "🔒",
     title: "Pay safely",
-    body: "Your payment is held securely in escrow and only released once you confirm the job is done.",
+    body: "Your payment is held securely in escrow and released to the tradie in 4 stages as the job progresses — you confirm each milestone along the way.",
   },
 ];
 
@@ -35,7 +35,7 @@ const TRADIE_STEPS = [
   {
     icon: "💰",
     title: "Get paid",
-    body: "No deposits — the full amount is held in escrow, and once the customer confirms the job's complete, your portion lands straight in your bank account in one payment.",
+    body: "No deposits — the full amount is held in escrow, and your portion lands straight in your bank account in 4 stages of 25% as the job progresses, not just at the end.",
   },
   {
     icon: "✓",

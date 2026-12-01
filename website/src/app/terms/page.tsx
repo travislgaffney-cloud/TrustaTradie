@@ -45,10 +45,11 @@ export default function TermsOfServicePage() {
             <h2 className="text-xl font-bold text-gray-900 mb-3">3. For Customers</h2>
             <ul className="list-disc pl-6 space-y-1.5">
               <li>You can post a job describing the work you need done, and tradies may request a site visit or submit a quote.</li>
-              <li>When you accept a quote, you agree to pay the full quoted amount, which is held securely in escrow via our payment partner, TradeSafe, until you confirm the job is complete.</li>
-              <li>You are responsible for reviewing the completed work before releasing payment. Once you release payment, it is paid out to the tradie and cannot be automatically reversed.</li>
-              <li>If you are unhappy with completed work, you may raise a dispute instead of releasing payment, which freezes the funds while our team investigates.</li>
-              <li>If you do not confirm completion or raise a dispute within 72 hours of the tradie marking the job as complete, the tradie may ask us to review the job and release payment on your behalf. We may do so at our discretion; any dispute you raise before we act will still be honoured and will pause the release.</li>
+              <li>When you accept a quote, you agree to pay the full quoted amount, which is held securely in escrow via our payment partner, TradeSafe, and released to the tradie in 4 stages of 25% as the job progresses: once payment is confirmed, when the job reaches the halfway mark, when the tradie marks it nearing completion, and once it is finished.</li>
+              <li>At the halfway and nearing-completion stages, the tradie will ask you to confirm progress before that stage&apos;s 25% is released. At the nearing-completion stage, you may instead raise a concern about the work; the release for that stage is paused until you confirm you are satisfied.</li>
+              <li>You are responsible for reviewing the tradie&apos;s progress and the completed work before releasing each stage. Once you release a stage, it is paid out to the tradie and cannot be automatically reversed.</li>
+              <li>If you are unhappy with completed work, you may raise a dispute instead of releasing the final payment, which freezes the remaining funds while our team investigates.</li>
+              <li>If you do not respond to a release request for any stage, or do not raise a dispute, within 72 hours of the tradie requesting it, the tradie may ask us to review the job and release that stage&apos;s payment on your behalf. We may do so at our discretion; any dispute or concern you raise before we act will still be honoured and will pause the release.</li>
               <li>Trust-a-Tradie does not guarantee the quality, safety, or legality of any tradie&apos;s work.</li>
             </ul>
           </section>
@@ -66,7 +67,7 @@ export default function TermsOfServicePage() {
                 safety, or legality of any work you perform, and customers should not rely on it as such.
               </li>
               <li>You are solely responsible for your own tax, VAT, and other statutory obligations arising from work performed through the App. Trust-a-Tradie does not act as your accountant, tax practitioner, or employer.</li>
-              <li>Once a customer confirms a job complete and releases payment, funds (minus our commission, described below) are paid out to the banking details on your profile.</li>
+              <li>As the customer releases each of the 4 payment stages (minus our commission, described below), funds are paid out to the banking details on your profile.</li>
               <li>You must complete accepted jobs to a professional standard and communicate honestly with customers.</li>
             </ul>
           </section>
@@ -91,9 +92,12 @@ export default function TermsOfServicePage() {
           <section>
             <h2 className="text-xl font-bold text-gray-900 mb-3">6. Payments, Escrow &amp; Fees</h2>
             <p>
-              Payments are processed and held in escrow by TradeSafe, a licensed escrow payment provider. Trust-a-Tradie
-              charges a commission on each completed job, deducted from the amount paid out to the tradie; the
-              current commission rate is shown in the payment breakdown before a customer accepts a quote.
+              Payments are processed and held in escrow by TradeSafe, a licensed escrow payment provider, and
+              released to the tradie in 4 equal stages of 25% as a job progresses — on payment, at the halfway
+              mark, when the tradie marks the job nearing completion, and on final completion — rather than as a
+              single payout at the end. Trust-a-Tradie charges a commission on each job, deducted from the
+              amount paid out to the tradie at every one of these 4 partial releases, not only the final one;
+              the current commission rate is shown in the payment breakdown before a customer accepts a quote.
               (Trust-a-Tradie&apos;s TradeSafe integration is currently in sandbox/test mode — no real payments are
               processed while this is the case, and this will be updated once live payments are enabled.)
             </p>

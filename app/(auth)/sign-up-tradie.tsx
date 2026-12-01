@@ -162,8 +162,9 @@ export default function SignUpTradieScreen() {
               <Text style={styles.payoutNoticeTitle}>💰 How you get paid</Text>
               <Text style={styles.payoutNoticeBody}>
                 There&apos;s no deposit — the full quoted amount is held securely in escrow.
-                Once a job is marked complete, you&apos;re paid out your portion (the quoted
-                amount minus TrustaTradie&apos;s commission) in one payment.
+                You&apos;re paid out your portion (minus TrustaTradie&apos;s commission) in 4
+                stages of 25% as the job progresses: once the customer pays, at the halfway
+                mark, when you mark it nearing completion, and once it&apos;s finished.
               </Text>
             </View>
 
