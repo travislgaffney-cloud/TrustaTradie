@@ -20,6 +20,14 @@ file_size_limit = "50MiB"
 [functions.ozow-webhook]
 verify_jwt = false
 
+# TradeSafe doesn't sign callbacks either -- it's verified by a secret
+# embedded in the callback URL (see TRADESAFE_WEBHOOK_SECRET in the
+# function itself), not a Supabase JWT. Same reasoning as ozow-webhook
+# above: without this, the gateway 401s every real TradeSafe callback
+# before the function's own check ever runs.
+[functions.tradesafe-webhook]
+verify_jwt = false
+
 [auth]
 site_url = "trustatradie://"
 additional_redirect_urls = ["trustatradie://auth/callback", "trustatradie://payment/success", "trustatradie://payment/cancel"]
