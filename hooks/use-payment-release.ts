@@ -1,7 +1,7 @@
 import { supabase } from '@/lib/supabase';
 import { notifyUser } from '@/lib/notifications';
 import { getPaymentReleaseHours } from '@/hooks/use-platform-settings';
-import type { PaymentReleaseRequest } from '@/types/database';
+import type { PaymentReleaseRequest, PayoutStage } from '@/types/database';
 
 export interface ReleaseEligibility {
   eligible: boolean;
@@ -16,11 +16,15 @@ export function getReleaseEligibility(completionMarkedAt: string, releaseHours: 
   return { eligible: now >= availableAt, availableAt };
 }
 
-export async function getActiveReleaseRequest(jobId: string): Promise<PaymentReleaseRequest | null> {
+// Stage defaults to 'final' for backward compatibility with the original
+// single-stage call sites — pass the specific stage when checking an
+// intermediate (halfway/near_completion) 72-hour review request instead.
+export async function getActiveReleaseRequest(jobId: string, stage: PayoutStage = 'final'): Promise<PaymentReleaseRequest | null> {
   const { data } = await supabase
     .from('payment_release_requests')
     .select('*')
     .eq('job_id', jobId)
+    .eq('stage', stage)
     .order('created_at', { ascending: false })
     .limit(1)
     .maybeSingle<PaymentReleaseRequest>();
@@ -34,9 +38,10 @@ export async function getActiveReleaseRequest(jobId: string): Promise<PaymentRel
 // table is admin-read-only under RLS, so a direct select here (the caller
 // is a tradie) always came back empty and this never actually notified
 // anyone.
-async function notifyAdmins(jobId: string, jobTitle: string): Promise<void> {
+async function notifyAdmins(jobId: string, jobTitle: string, stage: PayoutStage): Promise<void> {
   const { data: adminIds } = await supabase.rpc('admin_user_ids');
-  const body = `A tradie has requested payment release for "${jobTitle}" — the customer hasn't confirmed or disputed within the review window.`;
+  const stageLabel = stage === 'final' ? '' : ` (${stage.replace('_', ' ')} stage)`;
+  const body = `A tradie has requested payment release for "${jobTitle}"${stageLabel} — the customer hasn't confirmed or disputed within the review window.`;
   await Promise.all(
     (adminIds ?? []).map((id: string) =>
       notifyUser({
@@ -44,23 +49,23 @@ async function notifyAdmins(jobId: string, jobTitle: string): Promise<void> {
         type: 'payment_release_requested',
         title: 'Payment Release Requested',
         body,
-        data: { job_id: jobId },
+        data: { job_id: jobId, stage },
       })
     )
   );
 }
 
-export async function requestPaymentRelease(jobId: string, tradieId: string, jobTitle: string): Promise<void> {
-  const { error } = await supabase.from('payment_release_requests').insert({ job_id: jobId, tradie_id: tradieId });
+export async function requestPaymentRelease(jobId: string, tradieId: string, jobTitle: string, stage: PayoutStage = 'final'): Promise<void> {
+  const { error } = await supabase.from('payment_release_requests').insert({ job_id: jobId, tradie_id: tradieId, stage });
 
   if (error) {
     if ((error as { code?: string }).code === '23505') {
-      throw new Error('A release request is already pending for this job.');
+      throw new Error('A release request is already pending for this stage.');
     }
     throw error;
   }
 
-  await notifyAdmins(jobId, jobTitle);
+  await notifyAdmins(jobId, jobTitle, stage);
 }
 
 export { getPaymentReleaseHours };

@@ -1,6 +1,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { timingSafeEqual, resolveNextStatus, canApplyTransition } from './logic.ts';
 import { checkRateLimit, rateLimitResponse, getClientIp } from '../_shared/rate-limit.ts';
+import { beginStageDelivery, acceptStageDelivery } from '../_shared/tradesafe.ts';
 
 const supabaseAdmin = createClient(
   Deno.env.get('SUPABASE_URL')!,
@@ -106,6 +107,51 @@ Deno.serve(async (req) => {
       'The customer has paid — funds are held in escrow. You can start the job.',
       { job_id: txn.job_id }
     );
+
+    // Stage 1 of the staged payout releases automatically the instant funds
+    // are confirmed held — no tradie/customer action needed for this one.
+    const { data: onPaymentStage } = await supabaseAdmin
+      .from('job_payout_stages')
+      .select('id, tradesafe_allocation_id, status')
+      .eq('job_id', txn.job_id)
+      .eq('stage', 'on_payment')
+      .maybeSingle();
+
+    if (onPaymentStage && onPaymentStage.status === 'pending' && onPaymentStage.tradesafe_allocation_id) {
+      // Atomic claim, same reasoning as ozow-webhook: a retried webhook
+      // delivery can't double-release this stage.
+      const { data: claimed } = await supabaseAdmin
+        .from('job_payout_stages')
+        .update({ status: 'awaiting_customer' })
+        .eq('id', onPaymentStage.id)
+        .eq('status', 'pending')
+        .select('id');
+
+      if (claimed && claimed.length > 0) {
+        try {
+          await beginStageDelivery(onPaymentStage.tradesafe_allocation_id);
+          await acceptStageDelivery(onPaymentStage.tradesafe_allocation_id);
+          await supabaseAdmin
+            .from('job_payout_stages')
+            .update({ status: 'released', released_at: new Date().toISOString() })
+            .eq('id', onPaymentStage.id);
+
+          await notifyUser(
+            txn.tradie_id,
+            'payout_stage_released',
+            '25% Released',
+            'The first 25% of your payout has been released now that payment is confirmed.',
+            { job_id: txn.job_id, stage: 'on_payment' }
+          );
+        } catch (err) {
+          console.error('[tradesafe-webhook] on_payment stage release failed:', err);
+          // Leave it at 'awaiting_customer' rather than reverting to
+          // 'pending' -- a human can see it's stuck and needs attention,
+          // and the atomic claim above already prevents a second attempt
+          // from silently double-running this on the next webhook retry.
+        }
+      }
+    }
   }
 
   if (nextStatus === 'released') {

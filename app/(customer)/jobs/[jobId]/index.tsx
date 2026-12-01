@@ -1,6 +1,6 @@
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import React, { useCallback, useState } from 'react';
-import { Alert, Image, Pressable, SafeAreaView, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, Image, Pressable, SafeAreaView, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { JobCategoryBadge } from '@/components/jobs/job-category-badge';
 import { JobStatusBadge } from '@/components/jobs/job-status-badge';
 import { ShareCompletedJob } from '@/components/jobs/share-completed-job';
@@ -14,6 +14,7 @@ import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useJob } from '@/hooks/use-jobs';
 import { useJobQuotes } from '@/hooks/use-quotes';
 import { useJobSiteVisits, respondToSiteVisit } from '@/hooks/use-site-visits';
+import { customerRaiseConcern, customerReleaseStage, getStage, usePayoutStages } from '@/hooks/use-payout-stages';
 import { avatarVerifiedProp } from '@/lib/tradie-verification';
 
 export default function CustomerJobDetailScreen() {
@@ -23,11 +24,49 @@ export default function CustomerJobDetailScreen() {
   const { job, loading, refresh: refreshJob } = useJob(jobId);
   const { quotes, refresh: refreshQuotes } = useJobQuotes(jobId);
   const { visits, loading: visitsLoading, refresh: refreshVisits } = useJobSiteVisits(jobId);
+  const { stages, refresh: refreshStages } = usePayoutStages(jobId);
 
   const [suggestingVisitId, setSuggestingVisitId] = useState<string | null>(null);
   const [respondingId, setRespondingId] = useState<string | null>(null);
+  const [stageActionLoading, setStageActionLoading] = useState(false);
+  const [concernNote, setConcernNote] = useState('');
+  const [showConcernInput, setShowConcernInput] = useState(false);
 
-  useFocusEffect(useCallback(() => { refreshJob(); refreshQuotes(); refreshVisits(); }, []));
+  const halfwayStage = getStage(stages, 'halfway');
+  const nearCompletionStage = getStage(stages, 'near_completion');
+  const releasedSoFar = stages.filter((s) => s.status === 'released').reduce((sum, s) => sum + Number(s.percentage), 0);
+
+  useFocusEffect(useCallback(() => { refreshJob(); refreshQuotes(); refreshVisits(); refreshStages(); }, []));
+
+  async function handleReleaseStage(stage: 'halfway' | 'near_completion') {
+    setStageActionLoading(true);
+    try {
+      await customerReleaseStage(jobId, stage);
+      await refreshStages();
+    } catch (err) {
+      Alert.alert('Could not release payment', err instanceof Error ? err.message : 'Something went wrong. Please try again.');
+    } finally {
+      setStageActionLoading(false);
+    }
+  }
+
+  async function handleSubmitConcern() {
+    if (!concernNote.trim()) {
+      Alert.alert('Add a note', 'Tell the tradie what your concern is.');
+      return;
+    }
+    setStageActionLoading(true);
+    try {
+      await customerRaiseConcern(jobId, concernNote.trim());
+      setShowConcernInput(false);
+      setConcernNote('');
+      await refreshStages();
+    } catch (err) {
+      Alert.alert('Could not submit concern', err instanceof Error ? err.message : 'Something went wrong. Please try again.');
+    } finally {
+      setStageActionLoading(false);
+    }
+  }
 
   async function handleConfirmVisit(visitId: string) {
     setRespondingId(visitId);
@@ -247,6 +286,14 @@ export default function CustomerJobDetailScreen() {
             </Card>
           ) : null}
 
+          {['in_progress', 'pending_completion'].includes(job.status) && stages.length > 0 && (
+            <Card style={styles.infoCard}>
+              <Text style={[styles.infoRow, { color: colors.text, fontWeight: '700' }]}>
+                💰 {releasedSoFar}% of payment released so far
+              </Text>
+            </Card>
+          )}
+
           {['in_progress', 'pending_completion'].includes(job.status) && (
             <Button
               variant="secondary"
@@ -254,6 +301,69 @@ export default function CustomerJobDetailScreen() {
             >
               💬 Message Tradie
             </Button>
+          )}
+
+          {halfwayStage?.status === 'awaiting_customer' && (
+            <Card style={[styles.waitingCard, { borderColor: '#fcd34d' }]}>
+              <Text style={styles.waitingIcon}>📍</Text>
+              <Text style={[styles.waitingTitle, { color: colors.text }]}>Job Reached the Halfway Point</Text>
+              <Text style={[styles.waitingDesc, { color: colors.textSecondary }]}>
+                Your tradie says the job is halfway done. Agree to release 25% of the payment.
+              </Text>
+              <Button loading={stageActionLoading} onPress={() => handleReleaseStage('halfway')}>
+                ✓ Agree & Release 25%
+              </Button>
+            </Card>
+          )}
+
+          {nearCompletionStage?.status === 'awaiting_customer' && (
+            <Card style={[styles.waitingCard, { borderColor: '#fcd34d' }]}>
+              <Text style={styles.waitingIcon}>🏁</Text>
+              <Text style={[styles.waitingTitle, { color: colors.text }]}>Job Nearing Completion</Text>
+              <Text style={[styles.waitingDesc, { color: colors.textSecondary }]}>
+                Your tradie says the job is nearly done. Happy with progress so far, or do you have a concern?
+              </Text>
+              {showConcernInput ? (
+                <>
+                  <TextInput
+                    style={[styles.concernInput, { color: colors.text, borderColor: colors.border }]}
+                    placeholder="What's your concern?"
+                    placeholderTextColor={colors.textSecondary}
+                    multiline
+                    numberOfLines={4}
+                    value={concernNote}
+                    onChangeText={setConcernNote}
+                  />
+                  <Button loading={stageActionLoading} onPress={handleSubmitConcern}>Submit Concern</Button>
+                  <Pressable onPress={() => setShowConcernInput(false)}>
+                    <Text style={[styles.waitingDesc, { color: colors.textSecondary, textDecorationLine: 'underline' }]}>Cancel</Text>
+                  </Pressable>
+                </>
+              ) : (
+                <View style={{ gap: 8, width: '100%' }}>
+                  <Button loading={stageActionLoading} onPress={() => handleReleaseStage('near_completion')}>
+                    ✓ Satisfied, Release 25%
+                  </Button>
+                  <Button variant="secondary" onPress={() => setShowConcernInput(true)}>
+                    ⚠️ Raise a Concern
+                  </Button>
+                </View>
+              )}
+            </Card>
+          )}
+
+          {nearCompletionStage?.status === 'concern_raised' && (
+            <Card style={[styles.waitingCard, { borderColor: '#fca5a5' }]}>
+              <Text style={styles.waitingIcon}>⚠️</Text>
+              <Text style={[styles.waitingTitle, { color: colors.text }]}>Concern Raised</Text>
+              <Text style={[styles.waitingDesc, { color: colors.textSecondary }]}>
+                You raised: &quot;{nearCompletionStage.concern_note}&quot;. Chat with your tradie to resolve it, then release the
+                payment yourself whenever you're satisfied.
+              </Text>
+              <Button loading={stageActionLoading} onPress={() => handleReleaseStage('near_completion')}>
+                ✓ Satisfied Now, Release 25%
+              </Button>
+            </Card>
           )}
 
           {job.status === 'pending_completion' && (
@@ -335,4 +445,13 @@ const styles = StyleSheet.create({
   waitingIcon: { fontSize: 40 },
   waitingTitle: { fontSize: 16, fontWeight: '700' },
   waitingDesc: { fontSize: 13, textAlign: 'center', lineHeight: 18 },
+  concernInput: {
+    borderWidth: 1,
+    borderRadius: 10,
+    padding: 12,
+    fontSize: 14,
+    minHeight: 90,
+    textAlignVertical: 'top',
+    width: '100%',
+  },
 });

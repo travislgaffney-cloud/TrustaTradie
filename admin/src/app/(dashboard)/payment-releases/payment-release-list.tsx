@@ -6,12 +6,20 @@ import { formatDistanceToNow } from "date-fns";
 interface ReleaseRequest {
   id: string;
   requestedAt: string;
+  stage: "on_payment" | "halfway" | "near_completion" | "final";
   jobId: string;
   jobTitle: string;
   completionMarkedAt: string | null;
   customerName: string;
   tradieName: string;
 }
+
+const STAGE_LABELS: Record<ReleaseRequest["stage"], string> = {
+  on_payment: "On payment",
+  halfway: "Halfway (25%)",
+  near_completion: "Nearing completion (25%)",
+  final: "Final (25%)",
+};
 
 export function PaymentReleaseList({ requests: initial }: { requests: ReleaseRequest[] }) {
   const [requests, setRequests] = useState(initial);
@@ -60,6 +68,9 @@ export function PaymentReleaseList({ requests: initial }: { requests: ReleaseReq
               <p className="text-sm text-gray-500">
                 {r.tradieName} → {r.customerName}
               </p>
+              <span className="inline-block mt-1 rounded bg-amber-100 text-amber-800 text-xs font-medium px-2 py-0.5">
+                {STAGE_LABELS[r.stage]}
+              </span>
             </div>
             <div className="text-right text-xs text-gray-500">
               {r.completionMarkedAt && <p>Marked complete {formatDistanceToNow(new Date(r.completionMarkedAt))} ago</p>}

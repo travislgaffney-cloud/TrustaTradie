@@ -10,6 +10,7 @@ import { Colors } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { completeJob, useJob } from '@/hooks/use-jobs';
 import { startJobConversation } from '@/hooks/use-messages';
+import { getStage, tradieRequestStage, usePayoutStages } from '@/hooks/use-payout-stages';
 import { useAuthStore } from '@/store/auth-store';
 
 export default function TradieActiveJobScreen() {
@@ -17,9 +18,17 @@ export default function TradieActiveJobScreen() {
   const scheme = useColorScheme() ?? 'light';
   const colors = Colors[scheme];
   const { job, loading, refresh } = useJob(jobId);
+  const { stages, refresh: refreshStages } = usePayoutStages(jobId);
   const { user } = useAuthStore();
   const [requesting, setRequesting] = useState(false);
+  const [requestingStage, setRequestingStage] = useState(false);
   const [openingChat, setOpeningChat] = useState(false);
+
+  const onPaymentStage = getStage(stages, 'on_payment');
+  const halfwayStage = getStage(stages, 'halfway');
+  const nearCompletionStage = getStage(stages, 'near_completion');
+
+  const releasedSoFar = stages.filter((s) => s.status === 'released').reduce((sum, s) => sum + Number(s.percentage), 0);
 
   async function handleMessageCustomer() {
     if (!job || !user) return;
@@ -32,12 +41,25 @@ export default function TradieActiveJobScreen() {
     }
   }
 
+  async function handleRequestStage(stage: 'halfway' | 'near_completion') {
+    setRequestingStage(true);
+    try {
+      await tradieRequestStage(jobId, stage);
+      await refreshStages();
+    } catch (err) {
+      Alert.alert('Could not update job', err instanceof Error ? err.message : 'Something went wrong. Please try again.');
+    } finally {
+      setRequestingStage(false);
+    }
+  }
+
   async function handleRequestCompletion() {
     if (!user) return;
     setRequesting(true);
     try {
       await completeJob(jobId, user.id);
       await refresh();
+      await refreshStages();
     } catch (err) {
       Alert.alert('Could not complete job', err instanceof Error ? err.message : 'Something went wrong. Please try again.');
     } finally {
@@ -70,11 +92,69 @@ export default function TradieActiveJobScreen() {
           <Text style={[styles.infoRow, { color: colors.textSecondary }]}>📍 {job.address_text}</Text>
         </Card>
 
+        {stages.length > 0 && (
+          <Card style={styles.infoCard}>
+            <Text style={[styles.infoRow, { color: colors.text, fontWeight: '700' }]}>
+              💰 {releasedSoFar}% of payment released so far
+            </Text>
+          </Card>
+        )}
+
         <Button variant="secondary" loading={openingChat} onPress={handleMessageCustomer}>
           💬 Message Customer
         </Button>
 
-        {job.status === 'in_progress' && (
+        {job.status === 'in_progress' && onPaymentStage?.status === 'released' && halfwayStage?.status === 'pending' && (
+          <Button size="lg" loading={requestingStage} onPress={() => handleRequestStage('halfway')}>
+            📍 Job Halfway
+          </Button>
+        )}
+
+        {halfwayStage?.status === 'awaiting_customer' && (
+          <View style={[styles.waitingBox, { backgroundColor: '#fffbeb', borderColor: '#fcd34d' }]}>
+            <Text style={styles.waitingText}>⏳ Waiting for the customer to agree to release 25% for the halfway milestone.</Text>
+          </View>
+        )}
+        {halfwayStage?.status === 'awaiting_customer' && user && (
+          <PaymentReleaseRequestPanel
+            jobId={jobId}
+            jobTitle={job.title}
+            tradieId={user.id}
+            completionMarkedAt={halfwayStage.tradie_requested_at}
+            stage="halfway"
+          />
+        )}
+
+        {halfwayStage?.status === 'released' && nearCompletionStage?.status === 'pending' && (
+          <Button size="lg" loading={requestingStage} onPress={() => handleRequestStage('near_completion')}>
+            🏁 Job Nearing Completion
+          </Button>
+        )}
+
+        {nearCompletionStage?.status === 'concern_raised' && (
+          <View style={[styles.waitingBox, { backgroundColor: '#fef2f2', borderColor: '#fca5a5' }]}>
+            <Text style={[styles.waitingText, { color: '#991b1b' }]}>
+              The customer raised a concern: &quot;{nearCompletionStage.concern_note}&quot;. Chat with them to resolve it —
+              they can release the 25% themselves once they&apos;re satisfied.
+            </Text>
+          </View>
+        )}
+        {nearCompletionStage?.status === 'awaiting_customer' && (
+          <View style={[styles.waitingBox, { backgroundColor: '#fffbeb', borderColor: '#fcd34d' }]}>
+            <Text style={styles.waitingText}>⏳ Waiting for the customer to confirm they&apos;re satisfied with progress.</Text>
+          </View>
+        )}
+        {(nearCompletionStage?.status === 'awaiting_customer' || nearCompletionStage?.status === 'concern_raised') && user && (
+          <PaymentReleaseRequestPanel
+            jobId={jobId}
+            jobTitle={job.title}
+            tradieId={user.id}
+            completionMarkedAt={nearCompletionStage.tradie_requested_at}
+            stage="near_completion"
+          />
+        )}
+
+        {job.status === 'in_progress' && nearCompletionStage?.status === 'released' && (
           <Button size="lg" loading={requesting} onPress={handleRequestCompletion}>
             🎉 Mark Job as Complete
           </Button>

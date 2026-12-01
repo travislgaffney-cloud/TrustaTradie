@@ -118,6 +118,19 @@ Deno.serve(async (req) => {
     const title = job?.title ?? 'Trust-a-Tradie job';
     const description = job?.description || title;
 
+    // Staged payout: one allocation per 25% milestone instead of one for
+    // the full amount. Order here is load-bearing — allocations come back
+    // in the same order they're declared, and job_payout_stages below zips
+    // them up by index against STAGE_ORDER.
+    const STAGE_ORDER = ['on_payment', 'halfway', 'near_completion', 'final'] as const;
+    const stageValue = Math.round((Number(txn.quoted_amount) / 4) * 100) / 100;
+    const STAGE_LABELS: Record<(typeof STAGE_ORDER)[number], string> = {
+      on_payment: 'On payment (25%)',
+      halfway: 'Halfway milestone (25%)',
+      near_completion: 'Nearing completion (25%)',
+      final: 'Final completion (25%)',
+    };
+
     const created = await tradesafeRequest<{ transactionCreate: { id: string; reference: string; allocations: { id: string }[] } }>(
       `mutation($input: CreateTransactionInput) {
         transactionCreate(input: $input) { id reference allocations { id } }
@@ -132,7 +145,13 @@ Deno.serve(async (req) => {
           workflow: 'STANDARD',
           reference: txn.id,
           allocations: {
-            create: [{ title, description, value: txn.quoted_amount, daysToDeliver: 14, daysToInspect: 7 }],
+            create: STAGE_ORDER.map((stage) => ({
+              title: `${title} — ${STAGE_LABELS[stage]}`,
+              description,
+              value: stageValue,
+              daysToDeliver: 14,
+              daysToInspect: 7,
+            })),
           },
           parties: {
             create: [
@@ -156,9 +175,17 @@ Deno.serve(async (req) => {
       .update({
         tradesafe_transaction_id: created.transactionCreate.id,
         tradesafe_reference: created.transactionCreate.reference,
-        tradesafe_allocation_id: created.transactionCreate.allocations[0]?.id ?? null,
       })
       .eq('id', txn.id);
+
+    const stageRows = STAGE_ORDER.map((stage, i) => ({
+      job_id: jobId,
+      stage,
+      percentage: 25.00,
+      tradesafe_allocation_id: created.transactionCreate.allocations[i]?.id ?? null,
+    }));
+    const { error: stageError } = await supabaseAdmin.from('job_payout_stages').insert(stageRows);
+    if (stageError) console.error('Failed to create job_payout_stages rows:', stageError);
 
     const depositVars = {
       id: created.transactionCreate.id,

@@ -7,21 +7,24 @@ import {
   getReleaseEligibility,
   requestPaymentRelease,
 } from '@/hooks/use-payment-release';
-import type { PaymentReleaseRequest } from '@/types/database';
+import type { PaymentReleaseRequest, PayoutStage } from '@/types/database';
 
 interface Props {
   jobId: string;
   jobTitle: string;
   tradieId: string;
   completionMarkedAt: string | null;
+  stage?: PayoutStage;
 }
 
-// Shown on the tradie's active-job screen while a job sits at
-// pending_completion — the countdown, the request button once eligible,
-// and whatever the latest request's own state is (pending / declined, with
-// its note). Once admin releases, the job moves off pending_completion
-// entirely, so there's no "released" state to render here.
-export function PaymentReleaseRequestPanel({ jobId, jobTitle, tradieId, completionMarkedAt }: Props) {
+// Shown on the tradie's active-job screen for whichever payout stage is
+// currently awaiting the customer — the countdown, the request button once
+// 72 hours have passed, and whatever the latest request's own state is
+// (pending / declined, with its note). Defaults to the final stage
+// (completionMarkedAt = jobs.completion_marked_at); pass stage='halfway' or
+// 'near_completion' with that stage's job_payout_stages.tradie_requested_at
+// instead to reuse this same panel for an intermediate stage.
+export function PaymentReleaseRequestPanel({ jobId, jobTitle, tradieId, completionMarkedAt, stage = 'final' }: Props) {
   const [releaseHours, setReleaseHours] = useState<number | null>(null);
   const [activeRequest, setActiveRequest] = useState<PaymentReleaseRequest | null>(null);
   const [now, setNow] = useState(new Date());
@@ -32,10 +35,10 @@ export function PaymentReleaseRequestPanel({ jobId, jobTitle, tradieId, completi
     load();
     const tick = setInterval(() => setNow(new Date()), 60_000);
     return () => clearInterval(tick);
-  }, [jobId]);
+  }, [jobId, stage]);
 
   async function load() {
-    const [hours, request] = await Promise.all([getPaymentReleaseHours(), getActiveReleaseRequest(jobId)]);
+    const [hours, request] = await Promise.all([getPaymentReleaseHours(), getActiveReleaseRequest(jobId, stage)]);
     setReleaseHours(hours);
     setActiveRequest(request);
     setLoaded(true);
@@ -55,7 +58,7 @@ export function PaymentReleaseRequestPanel({ jobId, jobTitle, tradieId, completi
   async function handleRequest() {
     setSubmitting(true);
     try {
-      await requestPaymentRelease(jobId, tradieId, jobTitle);
+      await requestPaymentRelease(jobId, tradieId, jobTitle, stage);
       await load();
     } catch (err) {
       Alert.alert('Could not submit request', err instanceof Error ? err.message : 'Please try again.');

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import { notifyUser } from '@/lib/notifications';
 import { uploadFile } from '@/lib/storage';
-import { getTransactionByJobId, markCompletedByProvider } from '@/hooks/use-transactions';
+import { getTransactionByJobId } from '@/hooks/use-transactions';
 import { extractFunctionErrorMessage } from '@/lib/edge-function-error';
 import { useRefreshOnFocus } from '@/hooks/use-refresh-on-focus';
 import type { Job, TransactionStatus } from '@/types/database';
@@ -319,20 +319,12 @@ export function useUnquotedLeads() {
 }
 
 export async function startJob(jobId: string, tradieId: string, scheduledAt: Date): Promise<void> {
-  // Tells TradeSafe the allocation's delivery has begun (CREATED -> INITIATED).
-  // Without this, allocationCompleteDelivery later rejects with "You cannot
-  // complete delivery for this allocation" — funding the transaction never
-  // by itself advances the allocation's own state.
-  const txn = await getTransactionByJobId(jobId);
-  if (txn?.tradesafe_allocation_id) {
-    const { data, error: tsError } = await supabase.functions.invoke('tradesafe-allocation-action', {
-      body: { jobId, action: 'start' },
-    });
-    if (tsError || data?.error) {
-      throw new Error(await extractFunctionErrorMessage(tsError, data?.error ?? 'Could not start the job with TradeSafe'));
-    }
-  }
-
+  // No TradeSafe call here anymore — under the staged (4x25%) payout model
+  // there's no single allocation representing "the whole job" to start.
+  // Each of the 4 stage allocations is driven independently as its own
+  // milestone is reached (see job-payout-stage-action and
+  // tradesafe-webhook's automatic on_payment release). Starting the job is
+  // now purely an internal status change.
   const { error } = await supabase
     .from('jobs')
     .update({ status: 'in_progress', scheduled_at: scheduledAt.toISOString() })
@@ -367,59 +359,24 @@ export async function startJob(jobId: string, tradieId: string, scheduledAt: Dat
   }
 }
 
-export async function completeJob(jobId: string, tradieId: string): Promise<void> {
+// Now just the final (4th) payout stage's "tradie marks it done" trigger —
+// job-payout-stage-action handles the TradeSafe mutation, jobs.status ->
+// pending_completion, transactions.status -> completed_by_provider, and
+// notifying the customer, all server-side.
+export async function completeJob(jobId: string, _tradieId: string): Promise<void> {
   const txnBefore = await getTransactionByJobId(jobId);
 
   // The ledger only allows funds_held -> completed_by_provider — if the
   // customer's payment never actually settled (still sitting at 'accepted'),
-  // there's nothing to mark delivered yet. Check this up front, before
-  // touching jobs.status, so a rejection here can't leave the job stuck at
-  // 'pending_completion' while the transaction never moved off 'accepted'.
+  // there's nothing to mark delivered yet.
   if (!txnBefore || txnBefore.status !== 'funds_held') {
     throw new Error("Payment hasn't been confirmed as held in escrow yet, so this job can't be marked complete.");
   }
 
-  if (txnBefore.tradesafe_allocation_id) {
-    const { data, error: tsError } = await supabase.functions.invoke('tradesafe-allocation-action', {
-      body: { jobId, action: 'complete' },
-    });
-    if (tsError || data?.error) {
-      throw new Error(await extractFunctionErrorMessage(tsError, data?.error ?? 'Could not mark the job delivered with TradeSafe'));
-    }
-  }
-
-  await markCompletedByProvider(txnBefore.id);
-
-  // completion_marked_at, not updated_at, is what the 72-hour payment
-  // release window reads — set once, here, so an unrelated row update can
-  // never accidentally shift the clock.
-  const { error } = await supabase
-    .from('jobs')
-    .update({ status: 'pending_completion', completion_marked_at: new Date().toISOString() })
-    .eq('id', jobId);
-
-  if (error) throw error;
-
-  const { data: job } = await supabase
-    .from('jobs')
-    .select('title, customer_id')
-    .eq('id', jobId)
-    .single();
-
-  if (job) {
-    const { data: tradie } = await supabase
-      .from('profiles')
-      .select('full_name')
-      .eq('id', tradieId)
-      .single();
-
-    const body = `${tradie?.full_name ?? 'Your tradie'} has marked "${job.title}" as complete. Please review and release payment.`;
-    await notifyUser({
-      userId: job.customer_id,
-      type: 'job_completed',
-      title: 'Job Completed',
-      body,
-      data: { job_id: jobId },
-    });
+  const { data, error: tsError } = await supabase.functions.invoke('job-payout-stage-action', {
+    body: { jobId, action: 'tradie_request', stage: 'final' },
+  });
+  if (tsError || data?.error) {
+    throw new Error(await extractFunctionErrorMessage(tsError, data?.error ?? 'Could not mark the job complete'));
   }
 }

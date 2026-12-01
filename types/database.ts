@@ -32,7 +32,27 @@ export type NotificationType =
   | 'payment_release_requested'
   | 'payment_release_decision'
   | 'verification_appeal_approved'
-  | 'verification_appeal_rejected';
+  | 'verification_appeal_rejected'
+  | 'payout_stage_requested'
+  | 'payout_stage_released'
+  | 'payout_stage_concern_raised';
+
+export type PayoutStage = 'on_payment' | 'halfway' | 'near_completion' | 'final';
+export type PayoutStageStatus = 'pending' | 'awaiting_customer' | 'concern_raised' | 'released';
+
+export interface JobPayoutStage {
+  id: string;
+  job_id: string;
+  stage: PayoutStage;
+  percentage: number;
+  status: PayoutStageStatus;
+  tradesafe_allocation_id: string | null;
+  tradie_requested_at: string | null;
+  customer_responded_at: string | null;
+  concern_note: string | null;
+  released_at: string | null;
+  created_at: string;
+}
 
 export type RewardSlipStatus = 'pending' | 'approved' | 'rejected';
 
@@ -285,6 +305,7 @@ export interface PaymentReleaseRequest {
   id: string;
   job_id: string;
   tradie_id: string;
+  stage: PayoutStage;
   requested_at: string;
   status: PaymentReleaseStatus;
   reviewed_by: string | null;

@@ -7,21 +7,25 @@ async function getPendingReleaseRequests() {
   const { data } = await supabase
     .from("payment_release_requests")
     .select(`
-      id, requested_at,
+      id, requested_at, stage,
       job:jobs!payment_release_requests_job_id_fkey(id, title, status, completion_marked_at, customer:profiles!jobs_customer_id_fkey(full_name)),
       tradie:profiles!payment_release_requests_tradie_id_fkey(full_name)
     `)
     .eq("status", "pending")
     .order("requested_at", { ascending: true });
 
-  // Display-only filter — a job that moved to disputed or completed after
-  // the request was created just stops appearing here. The actual
-  // enforcement happens at the moment of action (see /api/payment-releases),
-  // which re-reads job.status itself rather than trusting this list.
+  // Display-only filter — a job that moved to disputed/completed, or past
+  // the stage this request was for, after the request was created just
+  // stops appearing here. The actual enforcement happens at the moment of
+  // action (see /api/payment-releases), which re-reads live state itself
+  // rather than trusting this list. A 'final' request's job sits at
+  // pending_completion; a halfway/near_completion request's job is still
+  // in_progress (it hasn't reached the end of the job yet).
   return (data ?? [])
     .map((r: any) => ({
       id: r.id,
       requestedAt: r.requested_at,
+      stage: r.stage,
       jobId: r.job?.id,
       jobTitle: r.job?.title ?? "Unknown job",
       jobStatus: r.job?.status,
@@ -29,7 +33,7 @@ async function getPendingReleaseRequests() {
       customerName: (Array.isArray(r.job?.customer) ? r.job.customer[0] : r.job?.customer)?.full_name ?? "Unknown customer",
       tradieName: (Array.isArray(r.tradie) ? r.tradie[0] : r.tradie)?.full_name ?? "Unknown tradie",
     }))
-    .filter((r) => r.jobStatus === "pending_completion");
+    .filter((r) => (r.stage === "final" ? r.jobStatus === "pending_completion" : r.jobStatus === "in_progress"));
 }
 
 export default async function PaymentReleasesPage() {

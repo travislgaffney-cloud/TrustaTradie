@@ -143,6 +143,8 @@ export function getNotificationRoute(
         return data?.job_id ? `/(customer)/payments/${data.job_id}?from=notifications` : '/(customer)/payments';
       case 'rating_received':
         return data?.job_id ? `/rate/${data.job_id}` : null;
+      case 'payout_stage_requested':
+        return data?.job_id ? `/(customer)/jobs/${data.job_id}?from=notifications` : null;
       default:
         return null;
     }
@@ -175,6 +177,10 @@ export function getNotificationRoute(
     case 'verification_appeal_approved':
     case 'verification_appeal_rejected':
       return '/(tradie)/profile/verify';
+    case 'payout_stage_released':
+      return data?.job_id ? `/(tradie)/active-jobs/${data.job_id}?from=notifications` : '/(tradie)/earnings';
+    case 'payout_stage_concern_raised':
+      return data?.job_id ? `/(tradie)/active-jobs/${data.job_id}?from=notifications` : null;
     default:
       return null;
   }

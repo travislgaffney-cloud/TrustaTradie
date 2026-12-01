@@ -88,3 +88,49 @@ export function mapAccountType(saAccountType: string | null | undefined): string
   if (!saAccountType) return 'SAVINGS';
   return ACCOUNT_TYPE_MAP[saAccountType] ?? 'SAVINGS';
 }
+
+const ALLOCATION_MUTATIONS = {
+  start: `mutation($id: ID!) { allocationStartDelivery(id: $id) { id state } }`,
+  complete: `mutation($id: ID!) { allocationCompleteDelivery(id: $id) { id state } }`,
+  accept: `mutation($id: ID!) { allocationAcceptDelivery(id: $id) { id state } }`,
+};
+
+// Advances one allocation from CREATED all the way to PENDING_ACCEPTANCE
+// (start, then complete) in one call. Used for the staged-payout model
+// (4 allocations per job, each driven through its own lifecycle as its
+// milestone is reached) where the real-world gap the original single-
+// allocation design assumed between "delivery begins" and "delivery done"
+// doesn't apply — the triggering event (payment landing, a tradie's
+// milestone tap) represents both at once for that slice of the job.
+// Self-healing against a retry landing on an allocation already past
+// CREATED, same as tradesafe-allocation-action's runComplete.
+export async function beginStageDelivery(allocationId: string): Promise<string> {
+  try {
+    await tradesafeRequest(ALLOCATION_MUTATIONS.start, { id: allocationId });
+  } catch (err) {
+    const alreadyStarted = err instanceof Error && err.message.includes('You cannot start delivery for this allocation');
+    if (!alreadyStarted) throw err;
+  }
+  const data = await tradesafeRequest<{ allocationCompleteDelivery: { state: string } }>(
+    ALLOCATION_MUTATIONS.complete,
+    { id: allocationId }
+  );
+  return data.allocationCompleteDelivery.state;
+}
+
+// Releases one allocation's funds (buyer/agent "accept"). Self-healing
+// against a retry after a previous call already got this far — the
+// allocation is just genuinely done, not a failure.
+export async function acceptStageDelivery(allocationId: string): Promise<string> {
+  try {
+    const data = await tradesafeRequest<{ allocationAcceptDelivery: { state: string } }>(
+      ALLOCATION_MUTATIONS.accept,
+      { id: allocationId }
+    );
+    return data.allocationAcceptDelivery.state;
+  } catch (err) {
+    const alreadyAccepted = err instanceof Error && err.message.includes('You cannot accept this allocation');
+    if (!alreadyAccepted) throw err;
+    return 'PENDING_ACCEPTANCE';
+  }
+}
